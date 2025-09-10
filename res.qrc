@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="icons">
+    <file>gui/icons/cast.svg</file>
+    <file>gui/icons/close.svg</file>
+    <file>gui/icons/crop_square.svg</file>
+    <file>gui/icons/folder.svg</file>
+    <file>gui/icons/settings.svg</file>
+  </qresource>
+</RCC>
