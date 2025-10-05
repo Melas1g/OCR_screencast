@@ -7,48 +7,38 @@ import numpy as np
 
 class OCRProcessor:
 	def __init__(self, gpu: bool = True, langs: List[str] = ['en', 'ru']):
-		"""
-		Инициализация OCR процессора
-		
-		Args:
-			gpu (bool): Использовать ли GPU для обработки
-			langs (List[str]): Список языков для распознавания
-		"""
-		
 		self.gpu = gpu
 		self.langs = langs
 		
-		# Очереди для обработки
+		
 		self.input_queue = queue.Queue()
 		self.output_queue = queue.Queue()
 		
-		# Флаг для управления потоком
 		self._stop_event = threading.Event()
 		self._processing_thread = None
 		
-		# Запуск потока обработки
 		self._start_processing_thread()
 	
 	def _start_processing_thread(self):
-		"""Запуск потока для обработки OCR"""
 		self._processing_thread = threading.Thread(target=self._ocr_processing_loop, daemon=True)
 		self._processing_thread.start()
 	
 	def _ocr_processing_loop(self):
-		"""Основной цикл обработки OCR в отдельном потоке"""
-		# Инициализируем OCR reader в потоке обработки
+		""" main OCR processing thread """
+		
 		text_reader = easyocr.Reader(self.langs, gpu=self.gpu)
 		
 		while not self._stop_event.is_set():
 			try:
-				# Пытаемся получить изображение из очереди с таймаутом
+				# looking to image
 				cropped_pic = self.input_queue.get(timeout=0.1)
 				
-				if cropped_pic is None:  # Сигнал для остановки
+				# if stopped
+				if cropped_pic is None:
 					self.input_queue.task_done()
 					break
 				
-				# Обработка изображения
+				# process image
 				try:
 					results = text_reader.readtext(cropped_pic)
 					text_parts = [text_part for (bbox, text_part, prob) in results]
@@ -56,26 +46,17 @@ class OCRProcessor:
 				except Exception as e:
 					processed_text = f"OCR Error: {str(e)}"
 				
-				# Помещаем результат в выходную очередь
+				# return result
 				self.output_queue.put(processed_text)
 				self.input_queue.task_done()
 				
 			except queue.Empty:
 				continue
 			except Exception as e:
-				# В случае ошибки помещаем сообщение об ошибке в очередь
 				self.output_queue.put(f"Processing Error: {str(e)}")
 	
 	def process_screenshot(self, cropped_pic: np.ndarray) -> str:
-		"""
-		Синхронная обработка одного скриншота
-		
-		Args:
-			cropped_pic: Изображение для обработки (numpy array)
-			
-		Returns:
-			str: Распознанный текст
-		"""
+		""" process one shot """
 		# Добавляем изображение в очередь
 		self.input_queue.put(cropped_pic)
 		
@@ -87,24 +68,19 @@ class OCRProcessor:
 	
 	def run_screencast(self) -> queue.Queue:
 		"""
-		Возвращает ссылку на входную очередь для потоковой обработки
+		process shot by shot
 		
 		Returns:
-			queue.Queue: Входная очередь для добавления изображений
+			queue.Queue: queue to put images to
 		"""
 		return self.input_queue
 	
 	def stop_screencast(self) -> List[str]:
-		"""
-		Ожидает завершения всех обработок и возвращает список результатов
-		
-		Returns:
-			List[str]: Список распознанных текстов
-		"""
-		# Ждем пока все задачи в очереди будут обработаны
+		""" waits to process all shots and returns list of texsts """
+
 		self.input_queue.join()
 		
-		# Собираем все результаты
+		# get all results from output_queue
 		results = []
 		while not self.output_queue.empty():
 			try:
@@ -117,15 +93,12 @@ class OCRProcessor:
 		return results
 	
 	def close(self):
-		"""Остановка потока обработки"""
 		if self._processing_thread and self._processing_thread.is_alive():
 			self._stop_event.set()
-			# Отправляем сигнал для завершения потока
 			self.input_queue.put(None)
 			self._processing_thread.join(timeout=5.0)
 	
 	def __del__(self):
-		"""Гарантированная остановка потока при удалении объекта"""
 		self.close()
 
 
